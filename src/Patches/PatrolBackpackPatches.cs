@@ -25,6 +25,7 @@ internal static class PatrolBackpackPatches
     private static string _lastObservedLangBucket = "";
     private static string _lastPatrolDescLang = "";
     private static IntPtr _lastItemManagerPtr = IntPtr.Zero;
+    private static bool _loggedPatrolUpgradeForManager;
     private static bool _patrolRecipeRegistered;
     private static float _nextUpgradeScanTime;
 
@@ -71,11 +72,61 @@ internal static class PatrolBackpackPatches
             ZedBackpackBridge.BackpackItemType.GetMethod("GiveOnce", AnyStatic),
             prefix: typeof(PatrolBackpackPatches).GetMethod(nameof(GiveOnce_Prefix), AnyStatic));
 
-        // 6. Upgrade existing 513 container instances before Bags.SeenBagItem / Protection.Update
+        // 6. Upgrade existing 513 container instances & guard against size ratcheting / runaway tabs
         SafeHarmonyPatcher.TryPatch(
             harmony, log, "BasicItemUI.PrepareBackpackInventory",
             AccessTools.Method(typeof(BasicItemUI), "PrepareBackpackInventory", new[] { typeof(ItemData) }),
             prefix: typeof(PatrolBackpackPatches).GetMethod(nameof(PrepareBackpackInventory_Prefix), AnyStatic));
+
+        var setInvSizeMethod = AccessTools.Method(typeof(InventoryData), "set_inventorySize", new[] { typeof(Vector2Int) });
+        SafeHarmonyPatcher.TryPatch(
+            harmony, log, "InventoryData.set_inventorySize",
+            setInvSizeMethod,
+            prefix: typeof(TabIntegrityGuard).GetMethod(nameof(TabIntegrityGuard.SetInventorySize_Prefix), AnyStatic),
+            postfix: typeof(TabIntegrityGuard).GetMethod(nameof(TabIntegrityGuard.SetInventorySize_Postfix), AnyStatic),
+            prefixPriority: Priority.Last,
+            postfixPriority: Priority.Last);
+
+        SafeHarmonyPatcher.TryPatch(
+            harmony, log, "Bags.Normalize",
+            ZedBackpackBridge.BagsNormalizeMethod,
+            prefix: typeof(TabIntegrityGuard).GetMethod(nameof(TabIntegrityGuard.BagsNormalize_Prefix), AnyStatic));
+
+        var openPlayerPanelMethod = AccessTools.Method(typeof(PlayerInventoryPanel), "OpenPanel", new[] { typeof(bool) });
+        SafeHarmonyPatcher.TryPatch(
+            harmony, log, "PlayerInventoryPanel.OpenPanel",
+            openPlayerPanelMethod,
+            postfix: typeof(PatrolBackpackPatches).GetMethod(nameof(PlayerInventoryPanelOpen_Postfix), AnyStatic),
+            postfixPriority: Priority.Last);
+
+        // 6b. Explicit bypass scopes for native backpack unequip / default shrink and MP host->client snapshots
+        var nativeResetPre = typeof(PatrolBackpackPatches).GetMethod(nameof(NativeResetBypass_Prefix), AnyStatic);
+        var nativeResetFin = typeof(PatrolBackpackPatches).GetMethod(nameof(NativeResetBypass_Finalizer), AnyStatic);
+        SafeHarmonyPatcher.TryPatch(
+            harmony, log, "HumanCharacterController.UnequipBackpack",
+            AccessTools.Method(typeof(HumanCharacterController), "UnequipBackpack", Type.EmptyTypes),
+            prefix: nativeResetPre, finalizer: nativeResetFin);
+        SafeHarmonyPatcher.TryPatch(
+            harmony, log, "HumanCharacterController.UnequipBackpackKeepItem",
+            AccessTools.Method(typeof(HumanCharacterController), "UnequipBackpackKeepItem", Type.EmptyTypes),
+            prefix: nativeResetPre, finalizer: nativeResetFin);
+
+        var playfabGateType = AccessTools.TypeByName("PlayfabAvatarGate");
+        var shrinkToDefault = playfabGateType != null ? AccessTools.Method(playfabGateType, "ShrinkInventoryToDefault") : null;
+        if (shrinkToDefault != null)
+        {
+            SafeHarmonyPatcher.TryPatch(
+                harmony, log, "PlayfabAvatarGate.ShrinkInventoryToDefault",
+                shrinkToDefault,
+                prefix: nativeResetPre, finalizer: nativeResetFin);
+        }
+
+        var netSyncPre = typeof(PatrolBackpackPatches).GetMethod(nameof(NetworkSyncBypass_Prefix), AnyStatic);
+        var netSyncFin = typeof(PatrolBackpackPatches).GetMethod(nameof(NetworkSyncBypass_Finalizer), AnyStatic);
+        PatchOptionalBypass(harmony, log, "ZedZone.Net.NetItemSync", "ReplaceInventoryContents", netSyncPre, netSyncFin);
+        PatchOptionalBypass(harmony, log, "ZedZone.Net.NetItemSync", "OnClientReceiveItemUpdate", netSyncPre, netSyncFin);
+        PatchOptionalBypass(harmony, log, "ZedZone.Net.NetSharedInventory", "ApplySnapshot", netSyncPre, netSyncFin);
+        PatchOptionalBypass(harmony, log, "ZedZone.Net.NetSharedInventory", "ClientOpen", netSyncPre, netSyncFin);
 
         if (ZedBackpackBridge.ProtectionType != null)
         {
@@ -118,6 +169,48 @@ internal static class PatrolBackpackPatches
             prefix: typeof(PatrolBackpackPatches).GetMethod(nameof(PlacePopup_Prefix), AnyStatic));
     }
 
+    private static void PatchOptionalBypass(
+        Harmony harmony,
+        ManualLogSource log,
+        string typeName,
+        string methodName,
+        MethodInfo prefix,
+        MethodInfo finalizer)
+    {
+        var type = AccessTools.TypeByName(typeName);
+        var method = type != null ? AccessTools.Method(type, methodName) : null;
+        if (method != null)
+        {
+            SafeHarmonyPatcher.TryPatch(harmony, log, $"{typeName}.{methodName}", method, prefix: prefix, finalizer: finalizer);
+        }
+    }
+
+    private static void NativeResetBypass_Prefix(out bool __state)
+    {
+        TabIntegrityGuard.PushNativeResetBypass();
+        __state = true;
+    }
+
+    private static Exception NativeResetBypass_Finalizer(Exception __exception, bool __state)
+    {
+        if (__state)
+            TabIntegrityGuard.PopNativeResetBypass();
+        return __exception;
+    }
+
+    private static void NetworkSyncBypass_Prefix(out bool __state)
+    {
+        TabIntegrityGuard.PushNetworkSyncBypass();
+        __state = true;
+    }
+
+    private static Exception NetworkSyncBypass_Finalizer(Exception __exception, bool __state)
+    {
+        if (__state)
+            TabIntegrityGuard.PopNetworkSyncBypass();
+        return __exception;
+    }
+
     // --- Ownership & vanilla preservation ---
 
     private static void Owns_Postfix(int itemId, ref bool __result)
@@ -129,14 +222,15 @@ internal static class PatrolBackpackPatches
         __result = true;
     }
 
-    private static void BypassPatrol_Prefix()
+    private static void BypassPatrol_Prefix(out bool __state)
     {
         _bypassPatrolOwnershipDepth++;
+        __state = true;
     }
 
-    private static Exception BypassPatrol_Finalizer(Exception __exception)
+    private static Exception BypassPatrol_Finalizer(Exception __exception, bool __state)
     {
-        if (_bypassPatrolOwnershipDepth > 0)
+        if (__state && _bypassPatrolOwnershipDepth > 0)
             _bypassPatrolOwnershipDepth--;
         return __exception;
     }
@@ -180,6 +274,8 @@ internal static class PatrolBackpackPatches
     {
         if (AddonConfig.EnablePatrolBackpack == null || !AddonConfig.EnablePatrolBackpack.Value)
             return;
+        if (!ZedBackpackBridge.IsBaseModEnabled())
+            return;
 
         var im = ItemManager.instance;
         if (im == null || im.itemAttrDic == null || !im.itemAttrDic.ContainsKey(PatrolBackpackId))
@@ -194,6 +290,7 @@ internal static class PatrolBackpackPatches
         if (newManager)
         {
             _lastItemManagerPtr = ((Il2CppObjectBase)im).Pointer;
+            _loggedPatrolUpgradeForManager = false;
             _patrolRecipeRegistered = false;
             _lastPatrolDescLang = "";
             BasePatrolDescriptions.Clear();
@@ -202,8 +299,12 @@ internal static class PatrolBackpackPatches
         if (patrolAttr.inventorySize.x != TargetWidth || patrolAttr.inventorySize.y != TargetHeight)
         {
             patrolAttr.inventorySize = new Vector2Int(TargetWidth, TargetHeight);
-            PatrolBackpackAddonPlugin.LogSource?.LogInfo(
-                $"Upgraded Tactical Patrol Backpack (ID {PatrolBackpackId}) capacity to {TargetWidth}x{TargetHeight}.");
+            if (!_loggedPatrolUpgradeForManager)
+            {
+                _loggedPatrolUpgradeForManager = true;
+                PatrolBackpackAddonPlugin.LogSource?.LogInfo(
+                    $"Upgraded Tactical Patrol Backpack (ID {PatrolBackpackId}) capacity to {TargetWidth}x{TargetHeight}.");
+            }
         }
 
         if (AddonConfig.CraftablePatrolBackpack != null && AddonConfig.CraftablePatrolBackpack.Value && !_patrolRecipeRegistered)
@@ -310,11 +411,21 @@ internal static class PatrolBackpackPatches
     {
         try
         {
-            if (AddonConfig.EnablePatrolBackpack == null || !AddonConfig.EnablePatrolBackpack.Value)
+            if (__0 == null || !ZedBackpackBridge.OwnsItem(__0.itemId))
                 return;
-            if (__0 == null || __0.itemId != PatrolBackpackId)
-                return;
-            EnsureInventoryUpgraded(__0.inventoryData);
+            TabIntegrityGuard.SyncBackpackItemProperties(__0);
+            if (__0.inventoryData != null)
+                TabIntegrityGuard.EnsureManagedBagSize(__0, __0.inventoryData, allowOneTimeLegacyNotify: false);
+        }
+        catch { }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void PlayerInventoryPanelOpen_Postfix()
+    {
+        try
+        {
+            TabIntegrityGuard.VerifyWornBackpackSize();
         }
         catch { }
     }
@@ -324,26 +435,25 @@ internal static class PatrolBackpackPatches
     {
         try
         {
-            if (AddonConfig.EnablePatrolBackpack == null || !AddonConfig.EnablePatrolBackpack.Value)
+            if (!ZedBackpackBridge.IsBaseModEnabled())
                 return;
 
             var gc = GameController.instance;
-            var player = gc?.gameData?.playerData;
+            if (gc == null) return;
+            var player = gc.gameData?.playerData;
             if (player == null || player.inventoryData == null)
                 return;
 
-            var worn = player.characterEquipmentData?.backpackItemData;
-            if (worn != null && worn.itemId == PatrolBackpackId)
-            {
-                EnsureInventoryUpgraded(player.inventoryData);
-                if (worn.inventoryData != null)
-                    EnsureInventoryUpgraded(worn.inventoryData);
-            }
+            bool fullScanTick = Time.unscaledTime >= _nextUpgradeScanTime;
+            TabIntegrityGuard.VerifyWornBackpackSize(fastPath: !fullScanTick);
 
-            if (Time.unscaledTime >= _nextUpgradeScanTime)
+            if (fullScanTick)
             {
                 _nextUpgradeScanTime = Time.unscaledTime + 1.5f;
-                ScanCarriedPatrolBags(player);
+                if (!TabIntegrityGuard.IsOnlineMode())
+                {
+                    ScanCarriedPatrolBags(player);
+                }
             }
         }
         catch { }
@@ -361,35 +471,20 @@ internal static class PatrolBackpackPatches
             for (int j = 0; j < inv.itemList.Count; j++)
             {
                 var item = inv.itemList[j];
-                if (item != null && item.itemId == PatrolBackpackId && item.inventoryData != null)
+                if (item != null && ZedBackpackBridge.OwnsItem(item.itemId))
                 {
-                    EnsureInventoryUpgraded(item.inventoryData);
+                    TabIntegrityGuard.SyncBackpackItemProperties(item);
+                    if (item.inventoryData != null)
+                        TabIntegrityGuard.EnsureManagedBagSize(item, item.inventoryData, allowOneTimeLegacyNotify: false);
                 }
             }
         }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static bool EnsureInventoryUpgraded(InventoryData inv)
+    internal static bool EnsureInventoryUpgraded(InventoryData inv, ItemData ownerItem = null)
     {
-        if (inv == null) return false;
-        // Never shrink a bag that already has multiple 100-row tab bands
-        if (inv.inventorySizeX == TargetWidth && inv.inventorySizeY >= TargetHeight && (inv.inventorySizeY % TargetHeight == 0))
-            return false;
-
-        int newY = inv.inventorySizeY < TargetHeight
-            ? TargetHeight
-            : ((inv.inventorySizeY + TargetHeight - 1) / TargetHeight) * TargetHeight;
-
-        inv.inventorySize = new Vector2Int(TargetWidth, newY);
-        inv.SetOccupyDataDirty();
-        inv.weightMemoDirty = true;
-        try
-        {
-            inv.onChangeAction?.Invoke(inv);
-        }
-        catch { }
-        return true;
+        return TabIntegrityGuard.EnsureManagedBagSize(ownerItem, inv, allowOneTimeLegacyNotify: false);
     }
 
     // --- Russian Localization hooks ---
@@ -539,11 +634,30 @@ internal static class PatrolBackpackPatches
     {
         try
         {
-            if (AddonConfig.EnablePresetPackButton == null || !AddonConfig.EnablePresetPackButton.Value)
-                return;
             if (h == null || popup == null) return;
             var origPopup = ZedBackpackBridge.HostOriginalPopupField?.GetValue(h) as RectTransform;
-            if (origPopup != null && origPopup == popup && hgt < 96f)
+            if (origPopup == null || origPopup != popup)
+                return;
+
+            bool enabled = AddonConfig.EnablePresetPackButton != null && AddonConfig.EnablePresetPackButton.Value;
+            Transform packBtn = popup.Find("CreateStarterTabPack");
+            bool showPack = enabled && packBtn != null;
+            if (packBtn != null)
+            {
+                packBtn.gameObject.SetActive(showPack);
+                var lbl = packBtn.GetComponentInChildren<Text>(true);
+                if (lbl != null)
+                    lbl.text = RussianLocalization.GetPresetPackButtonLabel();
+            }
+
+            var statusLabel = ZedBackpackBridge.HostOriginalStatusLabelField?.GetValue(h) as Text;
+            if (statusLabel != null && ZedBackpackBridge.TabUIPlaceTopLeftMethod != null)
+            {
+                float statusY = showPack ? -76f : -51f;
+                ZedBackpackBridge.TabUIPlaceTopLeftMethod.Invoke(null, new object[] { statusLabel.rectTransform, 6f, statusY, 154f, 16f });
+            }
+
+            if (showPack && hgt < 96f)
             {
                 hgt = 98f;
             }
@@ -564,6 +678,7 @@ internal static class PatrolBackpackPatches
             var statusLabel = ZedBackpackBridge.HostOriginalStatusLabelField?.GetValue(h) as Text;
             var font = ZedBackpackBridge.HostFontField?.GetValue(h) as Font;
             if (popup == null || font == null) return;
+            if (popup.Find("CreateStarterTabPack") != null) return;
 
             RussianLocalization.PreloadCyrillicGlyphs(font);
 

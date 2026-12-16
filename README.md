@@ -1,4 +1,4 @@
-# ZED ZONE: Tactical Patrol Backpack Addon (v1.0.0)
+# ZED ZONE: Tactical Patrol Backpack Addon (v1.0.1)
 
 **Specially made by request for user: `6VaN4!K96`**
 
@@ -11,7 +11,7 @@ Addon for **[Expedition Fresh Backpack (Workshop 3837676256)](https://steamcommu
 - **Tactical Patrol Backpack (`ID 513`) Support:**
   - Full `20×100` (2,000 slots per tab) independent tabs, smart auto-sorting rules, zero carried weight while equipped, food freshness & hot meal preservation, cross-tab search, and container mode (ground / chests / shelves).
   - Preserves the vanilla Tactical Patrol Backpack icon, worn model, and vanilla world loot pools.
-  - **Safe Existing-Save Upgrade:** existing Tactical Patrol Backpacks (equipped or stored in containers) automatically expand from vanilla size to `20×100` without losing or shifting any items.
+  - **Safe Existing-Save Upgrade & Corrupted-Bag Auto-Repair:** existing Tactical Patrol Backpacks (equipped or stored in containers) automatically expand from vanilla size to `20×100` without losing or shifting any items. Built-in `TabIntegrityGuard` prevents runaway empty tab creation (including alongside external backpack-scaling mods) and automatically cleans up already-corrupted saves (`>40` empty duplicate tabs) while preserving 100% of items, custom tab names, and auto-sort rules (`[Stability] AutoRepairRunawayTabs = true`).
   - Original Expedition Fresh Backpack (`925722`/`925721`) keeps working if you already have one; automatic free gifting of `925722` is disabled by default (`SuppressOriginalFreeGift = true`).
 - **Complete Russian Localization (`RU`):**
   - Translates 100% of `ZedBackpack` UI elements when the game language is Russian: tabs, all 8 short & full tab presets, search bar placeholder, right-click menus, dynamic status/rule counters, recovery notifications, in-game guide (`? Справка`), and item descriptions.
@@ -29,7 +29,7 @@ Addon for **[Expedition Fresh Backpack (Workshop 3837676256)](https://steamcommu
 
 ## Verification
 
-- Verified on **ZED ZONE Patch 1.0.20** in a live graphical `Gaming` world (`25/25` checks passed, `14/14` Harmony patches applied, `0` errors, `8,386/8,386` save files unchanged).
+- Verified on **ZED ZONE V1.1.0** (alongside `Expedition Fresh Backpack 2.8.0`) in a live graphical `Gaming` world (`34/34` checks passed including 25× open/close stress, external capacity-mod perturbation lock, `UnequipBackpack`/`EquipBackpack`, `AutoSortingCore`, and 720-tab corrupted-bag auto-repair; `24/24` Harmony patches applied, `0` errors, `8,386/8,386` save files unchanged).
 
 ---
 

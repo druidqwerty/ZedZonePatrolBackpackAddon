@@ -14,7 +14,7 @@ public sealed class PatrolBackpackAddonPlugin : BasePlugin
 {
     public const string PluginGuid = "com.druid.zedzone.patrolbackpackaddon";
     public const string PluginName = "Patrol Backpack Addon";
-    public const string PluginVersion = "1.0.0";
+    public const string PluginVersion = "1.0.1";
     public const string BaseModGuid = "local.zedzone.backpack250k";
 
     internal static ManualLogSource LogSource;
@@ -39,6 +39,6 @@ public sealed class PatrolBackpackAddonPlugin : BasePlugin
             $"{PluginName} v{PluginVersion} loaded: Harmony applied={SafeHarmonyPatcher.AppliedCount}, failed={SafeHarmonyPatcher.FailedCount}, " +
             $"patrol513={AddonConfig.EnablePatrolBackpack.Value}, ru={AddonConfig.EnableRussianLocalization.Value}, " +
             $"suppressGift={AddonConfig.SuppressOriginalFreeGift.Value}, hotkeys={AddonConfig.EnableQuickTabHotkeys.Value}, " +
-            $"presetPack={AddonConfig.EnablePresetPackButton.Value}.");
+            $"presetPack={AddonConfig.EnablePresetPackButton.Value}, autoRepair={AddonConfig.AutoRepairRunawayTabs.Value}.");
     }
 }

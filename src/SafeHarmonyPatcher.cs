@@ -23,7 +23,9 @@ internal static class SafeHarmonyPatcher
         MethodBase target,
         MethodInfo prefix = null,
         MethodInfo postfix = null,
-        MethodInfo finalizer = null)
+        MethodInfo finalizer = null,
+        int? prefixPriority = null,
+        int? postfixPriority = null)
     {
         if (target == null)
         {
@@ -34,11 +36,17 @@ internal static class SafeHarmonyPatcher
 
         try
         {
-            harmony.Patch(
-                target,
-                prefix: prefix != null ? new HarmonyMethod(prefix) : null,
-                postfix: postfix != null ? new HarmonyMethod(postfix) : null,
-                finalizer: finalizer != null ? new HarmonyMethod(finalizer) : null);
+            var pre = prefix != null ? new HarmonyMethod(prefix) : null;
+            if (pre != null && prefixPriority.HasValue)
+                pre.priority = prefixPriority.Value;
+
+            var post = postfix != null ? new HarmonyMethod(postfix) : null;
+            if (post != null && postfixPriority.HasValue)
+                post.priority = postfixPriority.Value;
+
+            var fin = finalizer != null ? new HarmonyMethod(finalizer) : null;
+
+            harmony.Patch(target, prefix: pre, postfix: post, finalizer: fin);
             AppliedCount++;
             return true;
         }

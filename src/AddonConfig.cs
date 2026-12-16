@@ -11,6 +11,7 @@ internal static class AddonConfig
     internal static ConfigEntry<bool> EnablePresetPackButton;
     internal static ConfigEntry<string> CustomPresetPack;
     internal static ConfigEntry<bool> CraftablePatrolBackpack;
+    internal static ConfigEntry<bool> AutoRepairRunawayTabs;
 
     internal static void Bind(ConfigFile config)
     {
@@ -55,5 +56,11 @@ internal static class AddonConfig
             "CustomPresetPack",
             "",
             "Optional comma-separated list of custom tab names created by the '+ Tab Pack' button. Leave empty for the default localized tactical pack (Weapons, Ammo, Medical, Food, Materials, Tools).");
+
+        AutoRepairRunawayTabs = config.Bind(
+            "Stability",
+            "AutoRepairRunawayTabs",
+            true,
+            "Automatically detect and safely compact backpacks corrupted with runaway empty auto-generated tabs (>40 tabs), preserving all items, coordinates, custom tab names and auto-sort rules.");
     }
 }

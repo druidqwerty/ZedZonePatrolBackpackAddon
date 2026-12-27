@@ -2,7 +2,7 @@
 
 **Specially made by request for user: `6VaN4!K96`**
 
-[![Support development](docs/banner.png)](https://boosty.to/lrgpp)
+[![Support development](https://raw.githubusercontent.com/druidqwerty/ZedZonePatrolBackpackAddon/5b899b82bea6461145af97a5f5c7003dbac8248c/docs/banner.png)](https://boosty.to/lrgpp)
 
 Addon for **[Expedition Fresh Backpack (Workshop 3837676256)](https://steamcommunity.com/sharedfiles/filedetails/?id=3837676256)** that brings its full 20×100 independent tab system, smart auto-sorting, zero carried weight, food freshness & hot meal preservation, cross-tab search, and container mode directly to the vanilla **Tactical Patrol Backpack (`itemId = 513`)** — plus a **complete 100% Russian translation** and extra quality-of-life features.
 

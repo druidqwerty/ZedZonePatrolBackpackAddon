@@ -2,7 +2,7 @@
 
 **特别应用户 `6VaN4!K96` 请求制作**
 
-[![支持开发](docs/banner.png)](https://boosty.to/lrgpp)
+[![支持开发](https://raw.githubusercontent.com/druidqwerty/ZedZonePatrolBackpackAddon/5b899b82bea6461145af97a5f5c7003dbac8248c/docs/banner-zh.png)](https://boosty.to/lrgpp)
 
 本模组为 **[远征保鲜背包 (Workshop 3837676256)](https://steamcommunity.com/sharedfiles/filedetails/?id=3837676256)** 的扩展插件，将其完整的 `20×100` 独立分页、自动归类、零负重、食物保鲜与料理保温、跨页搜索和容器模式移植到原版 **战术巡逻背包 (`itemId = 513`)**，并补充完整俄语本地化与实用便捷功能。
 

@@ -2,7 +2,7 @@
 
 **Специально по заказу для пользователя: `6VaN4!K96`**
 
-[![Поддержать разработку](docs/banner.png)](https://boosty.to/lrgpp)
+[![Поддержать разработку](https://raw.githubusercontent.com/druidqwerty/ZedZonePatrolBackpackAddon/5b899b82bea6461145af97a5f5c7003dbac8248c/docs/banner-ru.png)](https://boosty.to/lrgpp)
 
 Аддон для оригинального мода **[Expedition Fresh Backpack (Workshop 3837676256)](https://steamcommunity.com/sharedfiles/filedetails/?id=3837676256)**, который переносит весь его функционал (независимые вкладки `20×100`, умную автосортировку, нулевой вес содержимого, сохранение свежести еды и тепла блюд, поиск по всем вкладкам и режим контейнера) на ванильный **Тактический патрульный рюкзак (`itemId = 513`)** и добавляет **полный 100% перевод на русский язык** без смешивания английского и русского.
 
